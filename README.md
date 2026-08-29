@@ -40,7 +40,7 @@ omarchy restart shell
 | **Interface picker** | Auto (default route), all interfaces combined, or any specific NIC. |
 | **Icon picker** | Independent icon choices for the download and upload arrows. |
 | **Speed-tier colors** | One shared palette (base, kilo, mega, giga) colors the arrow, number, and unit by how fast the current rate is. Swatch choices are read live from your active Omarchy theme's `colors.toml` and update automatically when you switch themes. |
-| **Minimum threshold** | Below a configurable speed, show `- B/s` instead of a noisy near-zero number. Set with the up/down arrows (no typing). |
+| **Idle threshold** | Below a configurable rate (number + magnitude, e.g. 1 MB/s), show `- B/s` instead of a noisy near-zero number. Set with the up/down arrows (no typing). |
 | **Fixed column width** | Optional constant width so neighboring bar widgets don't shift as digit count changes. Set with the up/down arrows (no typing). |
 | **Unit system** | Bytes (kB/MB/GB, ×1000), bits (kb/Mb/Gb, ×1000) or binary bytes (KiB/MiB/GiB, ×1024). One setting drives the readings, the speed-tier colors, and the minimum threshold. |
 | **Fixed scale** | Keep every reading at the base, kilo, mega or giga magnitude instead of auto-scaling, so the number is comparable at a glance. |
@@ -57,7 +57,7 @@ All settings are stored inline in the widget's `~/.config/omarchy/shell.json` la
 | `selectedInterface` | `"auto"`, `"all"`, or a specific interface name | `"auto"` |
 | `downloadIcon` / `uploadIcon` | Arrow glyph for each direction | `"↓"` / `"↑"` |
 | `byteColor` / `kiloColor` / `megaColor` / `gigaColor` | Hex color per speed tier (base, kilo, mega, giga magnitude in the active unit system) | unset (bar foreground) |
-| `minThreshold` | Rate in the unit system's base unit (B/s or b/s) below which the reading shows `- B/s` | `0` (disabled) |
+| `minThreshold` / `minThresholdScale` | Idle threshold as number + magnitude (`"base"`, `"kilo"`, `"mega"`, `"giga"`) in the active unit system; readings below it show `- B/s` | `0` / `"base"` (disabled) |
 | `downloadAlertValue` / `downloadAlertScale` | Download alert limit as number + magnitude (`"kilo"`, `"mega"`, `"giga"`); `0` disables | `0` / `"mega"` |
 | `uploadAlertValue` / `uploadAlertScale` | Upload alert limit, same shape | `0` / `"mega"` |
 | `alertColor` | Hex color used while a reading is at or above its alert limit | unset (off) |

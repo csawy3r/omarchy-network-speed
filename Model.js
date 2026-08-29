@@ -254,8 +254,8 @@ function widestReading(system, scale) {
   return "999.99 " + spec.labels[3] + "/s"
 }
 
-// Alert limit ("10 MB/s" in the active system) -> bytes/sec. 0 disables.
-function alertThresholdBytes(value, scale, system) {
+// Number + magnitude in the active system ("10 MB/s") -> bytes/sec. 0 disables.
+function thresholdBytes(value, scale, system) {
   var v = Number(value)
   if (!isFinite(v) || v <= 0) return 0
   var spec = systemSpec(system)

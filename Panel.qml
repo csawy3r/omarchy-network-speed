@@ -41,6 +41,7 @@ Panel {
   readonly property int uploadAlertValue: Math.max(0, Math.round(Number(setting("uploadAlertValue", 0))))
   readonly property string uploadAlertScale: Model.isFixedScale(setting("uploadAlertScale", "mega")) ? Model.normalizeScale(setting("uploadAlertScale")) : "mega"
   readonly property int minThreshold: Math.max(0, Math.round(Number(setting("minThreshold", 0))))
+  readonly property string minThresholdScale: Model.isFixedScale(setting("minThresholdScale", "base")) ? Model.normalizeScale(setting("minThresholdScale")) : "base"
   readonly property int speedWidth: Math.max(0, Math.round(Number(setting("speedWidth", 0))))
   readonly property int pollIntervalMs: Math.max(500, Number(setting("pollIntervalMs", 2000)))
   readonly property string unitSystem: Model.normalizeSystem(setting("unitSystem", "bytes"))
@@ -60,7 +61,7 @@ Panel {
     { value: "giga", label: Model.unitLabel(unitSystem, "giga") + "/s" }
   ]
 
-  readonly property var alertScaleOptions: unitOptions.slice(1)
+  readonly property var magnitudeOptions: unitOptions.slice(1)
 
   // Unit label for the base magnitude of the active system ("B" or "b").
   readonly property string baseUnit: Model.unitLabel(unitSystem, "base")
@@ -81,9 +82,10 @@ Panel {
   property var networkProcesses: []
   property var networkProcessPrev: ({})
 
-  // minThreshold is stored in the active system's base unit (B/s or b/s).
-  readonly property bool downloadIdle: Model.toSystemUnits(downloadRate, unitSystem) < minThreshold
-  readonly property bool uploadIdle: Model.toSystemUnits(uploadRate, unitSystem) < minThreshold
+  // minThreshold is a number + magnitude in the active unit system.
+  readonly property real minThresholdBytes: Model.thresholdBytes(minThreshold, minThresholdScale, unitSystem)
+  readonly property bool downloadIdle: downloadRate < minThresholdBytes
+  readonly property bool uploadIdle: uploadRate < minThresholdBytes
   readonly property string idleText: "- " + Model.unitLabel(unitSystem, unitScale) + "/s"
   readonly property string downloadText: downloadIdle ? idleText : Model.formatRate(downloadRate, unitSystem, unitScale)
   readonly property string uploadText: uploadIdle ? idleText : Model.formatRate(uploadRate, unitSystem, unitScale)
@@ -99,8 +101,8 @@ Panel {
 
   // Alert limits are stored as a number + magnitude in the active unit
   // system; at or above the limit the alert colour overrides the tier colour.
-  readonly property real downloadAlertBytes: Model.alertThresholdBytes(downloadAlertValue, downloadAlertScale, unitSystem)
-  readonly property real uploadAlertBytes: Model.alertThresholdBytes(uploadAlertValue, uploadAlertScale, unitSystem)
+  readonly property real downloadAlertBytes: Model.thresholdBytes(downloadAlertValue, downloadAlertScale, unitSystem)
+  readonly property real uploadAlertBytes: Model.thresholdBytes(uploadAlertValue, uploadAlertScale, unitSystem)
   readonly property bool downloadAlerting: downloadAlertBytes > 0 && alertColor !== "" && downloadRate >= downloadAlertBytes
   readonly property bool uploadAlerting: uploadAlertBytes > 0 && alertColor !== "" && uploadRate >= uploadAlertBytes
 
@@ -142,6 +144,7 @@ Panel {
   function setUploadAlertScale(value) { persistSettings({ uploadAlertScale: Model.isFixedScale(value) ? Model.normalizeScale(value) : "mega" }) }
 
   function setMinThreshold(value) { persistSettings({ minThreshold: Math.max(0, Math.round(Number(value) || 0)) }) }
+  function setMinThresholdScale(value) { persistSettings({ minThresholdScale: Model.isFixedScale(value) ? Model.normalizeScale(value) : "base" }) }
   function setSpeedWidth(value) { persistSettings({ speedWidth: Math.max(0, Math.round(Number(value) || 0)) }) }
   function setUnitSystem(value) { persistSettings({ unitSystem: Model.normalizeSystem(value) }) }
   function setUnitScale(value) { persistSettings({ unitScale: Model.normalizeScale(value) }) }
@@ -489,23 +492,39 @@ Panel {
 
         Text {
           Layout.fillWidth: true
-          text: "Hide readings under (" + root.baseUnit + "/s)"
+          text: "Hide readings under"
           color: Qt.darker(Color.popups.text, 1.3)
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
           wrapMode: Text.WordWrap
         }
 
-        NumberField {
-          label: ""
-          value: root.minThreshold
-          from: 0
-          to: 8388608
-          stepSize: 64
-          foreground: Color.popups.text
-          accent: Color.accent
-          field.editable: false
-          onModified: function(value) { root.setMinThreshold(value) }
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: Style.spacing.sm
+
+          NumberField {
+            label: ""
+            value: root.minThreshold
+            from: 0
+            to: 100000
+            stepSize: 1
+            foreground: Color.popups.text
+            accent: Color.accent
+            field.editable: false
+            onModified: function(value) { root.setMinThreshold(value) }
+          }
+
+          Dropdown {
+            implicitWidth: Style.space(110)
+            showLabel: false
+            value: root.minThresholdScale
+            options: root.magnitudeOptions
+            foreground: Color.popups.text
+            background: Color.popups.background
+            popupBorder: Color.popups.border
+            onChanged: function(value) { root.setMinThresholdScale(value) }
+          }
         }
 
         PanelSeparator { Layout.fillWidth: true; foreground: Color.popups.text }
@@ -721,7 +740,7 @@ Panel {
             implicitWidth: Style.space(110)
             showLabel: false
             value: root.downloadAlertScale
-            options: root.alertScaleOptions
+            options: root.magnitudeOptions
             foreground: Color.popups.text
             background: Color.popups.background
             popupBorder: Color.popups.border
@@ -756,7 +775,7 @@ Panel {
             implicitWidth: Style.space(110)
             showLabel: false
             value: root.uploadAlertScale
-            options: root.alertScaleOptions
+            options: root.magnitudeOptions
             foreground: Color.popups.text
             background: Color.popups.background
             popupBorder: Color.popups.border
