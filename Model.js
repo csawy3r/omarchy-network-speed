@@ -185,6 +185,23 @@ function formatBytes(bytes) {
   return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB"
 }
 
-function formatRate(bytesPerSec) {
-  return formatBytes(bytesPerSec) + "/s"
+// Fixed-unit formatting. `unit` is one of "auto" | "B" | "KB" | "MB" | "GB";
+// anything unrecognised behaves like "auto". Decimal precision matches the
+// auto-scaled output for that unit so readings look the same either way.
+var UNIT_DIVISORS = { B: 1, KB: 1024, MB: 1024 * 1024, GB: 1024 * 1024 * 1024 }
+var UNIT_DECIMALS = { B: 0, KB: 1, MB: 1, GB: 2 }
+
+function isFixedUnit(unit) {
+  return Object.prototype.hasOwnProperty.call(UNIT_DIVISORS, String(unit || ""))
+}
+
+function formatBytesIn(bytes, unit) {
+  if (!isFixedUnit(unit)) return formatBytes(bytes)
+  var n = Number(bytes)
+  if (!isFinite(n) || n < 0) n = 0
+  return (n / UNIT_DIVISORS[unit]).toFixed(UNIT_DECIMALS[unit]) + " " + unit
+}
+
+function formatRate(bytesPerSec, unit) {
+  return formatBytesIn(bytesPerSec, unit) + "/s"
 }

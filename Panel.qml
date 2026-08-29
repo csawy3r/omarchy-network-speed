@@ -37,6 +37,23 @@ Panel {
   readonly property int minThreshold: Math.max(0, Math.round(Number(setting("minThreshold", 0))))
   readonly property int speedWidth: Math.max(0, Math.round(Number(setting("speedWidth", 0))))
   readonly property int pollIntervalMs: Math.max(500, Number(setting("pollIntervalMs", 2000)))
+  readonly property string unitScale: Model.isFixedUnit(setting("unitScale", "auto")) ? String(setting("unitScale")) : "auto"
+
+  readonly property var unitOptions: [
+    { value: "auto", label: "Auto" },
+    { value: "B", label: "B/s" },
+    { value: "KB", label: "KB/s" },
+    { value: "MB", label: "MB/s" },
+    { value: "GB", label: "GB/s" }
+  ]
+
+  readonly property var refreshOptions: [
+    { value: "500", label: "0.5 s" },
+    { value: "1000", label: "1 s" },
+    { value: "1500", label: "1.5 s" },
+    { value: "2000", label: "2 s" },
+    { value: "3000", label: "3 s" }
+  ]
 
   property real downloadRate: 0
   property real uploadRate: 0
@@ -46,8 +63,9 @@ Panel {
   property var networkProcesses: []
   property var networkProcessPrev: ({})
 
-  readonly property string downloadText: downloadRate < minThreshold ? "- B/s" : Model.formatRate(downloadRate)
-  readonly property string uploadText: uploadRate < minThreshold ? "- B/s" : Model.formatRate(uploadRate)
+  readonly property string idleText: "- " + (unitScale === "auto" ? "B" : unitScale) + "/s"
+  readonly property string downloadText: downloadRate < minThreshold ? idleText : Model.formatRate(downloadRate, unitScale)
+  readonly property string uploadText: uploadRate < minThreshold ? idleText : Model.formatRate(uploadRate, unitScale)
 
   function tierColorForRate(rate) {
     var n = Number(rate) || 0
@@ -89,6 +107,8 @@ Panel {
 
   function setMinThreshold(value) { persistSettings({ minThreshold: Math.max(0, Math.round(Number(value) || 0)) }) }
   function setSpeedWidth(value) { persistSettings({ speedWidth: Math.max(0, Math.round(Number(value) || 0)) }) }
+  function setUnitScale(value) { persistSettings({ unitScale: Model.isFixedUnit(value) ? String(value) : "auto" }) }
+  function setPollIntervalMs(value) { persistSettings({ pollIntervalMs: Math.max(500, Math.round(Number(value) || 2000)) }) }
 
   function refreshNow() { pollProc.running = true }
 
@@ -216,6 +236,50 @@ Panel {
           background: Color.popups.background
           popupBorder: Color.popups.border
           onChanged: function(value) { root.setSelectedInterface(value) }
+        }
+
+        PanelSeparator { Layout.fillWidth: true; foreground: Color.popups.text }
+
+        PanelSectionHeader { text: "DISPLAY"; foreground: Color.popups.text }
+
+        Text {
+          Layout.fillWidth: true
+          text: "Unit (Auto scales per reading; a fixed unit never changes)"
+          color: Qt.darker(Color.popups.text, 1.3)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.bodySmall
+          wrapMode: Text.WordWrap
+        }
+
+        Dropdown {
+          Layout.alignment: Qt.AlignLeft
+          showLabel: false
+          value: root.unitScale
+          options: root.unitOptions
+          foreground: Color.popups.text
+          background: Color.popups.background
+          popupBorder: Color.popups.border
+          onChanged: function(value) { root.setUnitScale(value) }
+        }
+
+        Text {
+          Layout.fillWidth: true
+          text: "Refresh interval"
+          color: Qt.darker(Color.popups.text, 1.3)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.bodySmall
+          wrapMode: Text.WordWrap
+        }
+
+        Dropdown {
+          Layout.alignment: Qt.AlignLeft
+          showLabel: false
+          value: String(root.pollIntervalMs)
+          options: root.refreshOptions
+          foreground: Color.popups.text
+          background: Color.popups.background
+          popupBorder: Color.popups.border
+          onChanged: function(value) { root.setPollIntervalMs(value) }
         }
 
         PanelSeparator { Layout.fillWidth: true; foreground: Color.popups.text }

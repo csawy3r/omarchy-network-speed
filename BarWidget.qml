@@ -42,18 +42,28 @@ BarWidget {
   // Widest plausible reading per direction, used only to pin a constant
   // column width so the bar doesn't reflow every poll as digit count
   // changes (e.g. "12 B/s" vs "999.9 MB/s" vs "- B/s").
+  // A fixed unit can grow far past three digits (e.g. 12345678 B/s), so
+  // size the column for that; auto-scaling never exceeds "999.99 GB/s".
+  readonly property string widestReading: {
+    var unit = panelLoader.item ? panelLoader.item.unitScale : "auto"
+    if (unit === "B") return "99999999 B/s"
+    if (unit === "KB") return "999999.9 KB/s"
+    if (unit === "MB") return "99999.9 MB/s"
+    return "999.99 GB/s"
+  }
+
   TextMetrics {
     id: downloadMetrics
     font.family: root.bar ? root.bar.fontFamily : Style.font.family
     font.pixelSize: Style.font.body
-    text: (panelLoader.item ? panelLoader.item.downloadIcon : "↓") + " 999.99 GB/s"
+    text: (panelLoader.item ? panelLoader.item.downloadIcon : "↓") + " " + root.widestReading
   }
 
   TextMetrics {
     id: uploadMetrics
     font.family: root.bar ? root.bar.fontFamily : Style.font.family
     font.pixelSize: Style.font.body
-    text: (panelLoader.item ? panelLoader.item.uploadIcon : "↑") + " 999.99 GB/s"
+    text: (panelLoader.item ? panelLoader.item.uploadIcon : "↑") + " " + root.widestReading
   }
 
   Item {
