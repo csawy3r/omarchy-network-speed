@@ -45,6 +45,7 @@ omarchy restart shell
 | **Unit system** | Bytes (kB/MB/GB, ×1000), bits (kb/Mb/Gb, ×1000) or binary bytes (KiB/MiB/GiB, ×1024). One setting drives the readings, the speed-tier colors, and the minimum threshold. |
 | **Fixed scale** | Keep every reading at the base, kilo, mega or giga magnitude instead of auto-scaling, so the number is comparable at a glance. |
 | **Refresh interval** | Pick how often the rate is sampled: 0.5, 1, 1.5, 2 or 3 seconds. |
+| **Alert color** | Separate download and upload limits (number + magnitude in the active unit system, e.g. 250 MB/s down, 10 MB/s up). At or above the limit that reading switches to the alert color, overriding the speed-band color. |
 | **Top apps** | Popup lists up to 5 of your own processes by current network activity (via `ss -tanpi`), each with live download/upload rate. Unprivileged — only sees sockets owned by the current user. |
 
 ## Settings
@@ -57,6 +58,9 @@ All settings are stored inline in the widget's `~/.config/omarchy/shell.json` la
 | `downloadIcon` / `uploadIcon` | Arrow glyph for each direction | `"↓"` / `"↑"` |
 | `byteColor` / `kiloColor` / `megaColor` / `gigaColor` | Hex color per speed tier (base, kilo, mega, giga magnitude in the active unit system) | unset (bar foreground) |
 | `minThreshold` | Rate in the unit system's base unit (B/s or b/s) below which the reading shows `- B/s` | `0` (disabled) |
+| `downloadAlertValue` / `downloadAlertScale` | Download alert limit as number + magnitude (`"kilo"`, `"mega"`, `"giga"`); `0` disables | `0` / `"mega"` |
+| `uploadAlertValue` / `uploadAlertScale` | Upload alert limit, same shape | `0` / `"mega"` |
+| `alertColor` | Hex color used while a reading is at or above its alert limit | unset (off) |
 | `speedWidth` | Fixed pixel width per reading; `0` = auto-fit | `0` |
 | `unitSystem` | `"bytes"`, `"bits"` or `"binary"` | `"bytes"` |
 | `unitScale` | `"auto"`, `"base"`, `"kilo"`, `"mega"` or `"giga"` — fixed display magnitude | `"auto"` |

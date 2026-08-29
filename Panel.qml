@@ -35,6 +35,11 @@ Panel {
   readonly property string kiloColor: String(setting("kiloColor", ""))
   readonly property string megaColor: String(setting("megaColor", ""))
   readonly property string gigaColor: String(setting("gigaColor", ""))
+  readonly property string alertColor: String(setting("alertColor", ""))
+  readonly property int downloadAlertValue: Math.max(0, Math.round(Number(setting("downloadAlertValue", 0))))
+  readonly property string downloadAlertScale: Model.isFixedScale(setting("downloadAlertScale", "mega")) ? Model.normalizeScale(setting("downloadAlertScale")) : "mega"
+  readonly property int uploadAlertValue: Math.max(0, Math.round(Number(setting("uploadAlertValue", 0))))
+  readonly property string uploadAlertScale: Model.isFixedScale(setting("uploadAlertScale", "mega")) ? Model.normalizeScale(setting("uploadAlertScale")) : "mega"
   readonly property int minThreshold: Math.max(0, Math.round(Number(setting("minThreshold", 0))))
   readonly property int speedWidth: Math.max(0, Math.round(Number(setting("speedWidth", 0))))
   readonly property int pollIntervalMs: Math.max(500, Number(setting("pollIntervalMs", 2000)))
@@ -54,6 +59,8 @@ Panel {
     { value: "mega", label: Model.unitLabel(unitSystem, "mega") + "/s" },
     { value: "giga", label: Model.unitLabel(unitSystem, "giga") + "/s" }
   ]
+
+  readonly property var alertScaleOptions: unitOptions.slice(1)
 
   // Unit label for the base magnitude of the active system ("B" or "b").
   readonly property string baseUnit: Model.unitLabel(unitSystem, "base")
@@ -90,8 +97,15 @@ Panel {
     return gigaColor
   }
 
-  readonly property string downloadTierColor: tierColorForRate(downloadRate)
-  readonly property string uploadTierColor: tierColorForRate(uploadRate)
+  // Alert limits are stored as a number + magnitude in the active unit
+  // system; at or above the limit the alert colour overrides the tier colour.
+  readonly property real downloadAlertBytes: Model.alertThresholdBytes(downloadAlertValue, downloadAlertScale, unitSystem)
+  readonly property real uploadAlertBytes: Model.alertThresholdBytes(uploadAlertValue, uploadAlertScale, unitSystem)
+  readonly property bool downloadAlerting: downloadAlertBytes > 0 && alertColor !== "" && downloadRate >= downloadAlertBytes
+  readonly property bool uploadAlerting: uploadAlertBytes > 0 && alertColor !== "" && uploadRate >= uploadAlertBytes
+
+  readonly property string downloadTierColor: downloadAlerting ? alertColor : tierColorForRate(downloadRate)
+  readonly property string uploadTierColor: uploadAlerting ? alertColor : tierColorForRate(uploadRate)
 
   readonly property var interfaceOptions: {
     var opts = [
@@ -121,6 +135,11 @@ Panel {
   function setKiloColor(hex) { persistSettings({ kiloColor: hex }) }
   function setMegaColor(hex) { persistSettings({ megaColor: hex }) }
   function setGigaColor(hex) { persistSettings({ gigaColor: hex }) }
+  function setAlertColor(hex) { persistSettings({ alertColor: hex }) }
+  function setDownloadAlertValue(value) { persistSettings({ downloadAlertValue: Math.max(0, Math.round(Number(value) || 0)) }) }
+  function setDownloadAlertScale(value) { persistSettings({ downloadAlertScale: Model.isFixedScale(value) ? Model.normalizeScale(value) : "mega" }) }
+  function setUploadAlertValue(value) { persistSettings({ uploadAlertValue: Math.max(0, Math.round(Number(value) || 0)) }) }
+  function setUploadAlertScale(value) { persistSettings({ uploadAlertScale: Model.isFixedScale(value) ? Model.normalizeScale(value) : "mega" }) }
 
   function setMinThreshold(value) { persistSettings({ minThreshold: Math.max(0, Math.round(Number(value) || 0)) }) }
   function setSpeedWidth(value) { persistSettings({ speedWidth: Math.max(0, Math.round(Number(value) || 0)) }) }
@@ -208,8 +227,8 @@ Panel {
     bar: root.bar
     owner: root.barIdentity
     open: root.opened
-    contentWidth: Style.space(320)
-    contentHeight: Style.space(620)
+    contentWidth: Style.space(380)
+    contentHeight: Style.space(680)
 
     ScrollView {
       id: scrollArea
@@ -457,11 +476,11 @@ Panel {
 
         PanelSeparator { Layout.fillWidth: true; foreground: Color.popups.text }
 
-        PanelSectionHeader { text: "SPEED COLOR"; foreground: Color.popups.text }
+        PanelSectionHeader { text: "IDLE THRESHOLD"; foreground: Color.popups.text }
 
         Text {
           Layout.fillWidth: true
-          text: "Below this speed (in " + root.baseUnit + "/s), show \"" + root.idleText + "\" instead of the number."
+          text: "Hide tiny background traffic: any rate under this shows as \"" + root.idleText + "\" instead of a number. 0 shows everything."
           color: Qt.darker(Color.popups.text, 1.3)
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -470,7 +489,7 @@ Panel {
 
         Text {
           Layout.fillWidth: true
-          text: "Minimum threshold (" + root.baseUnit + "/s)"
+          text: "Hide readings under (" + root.baseUnit + "/s)"
           color: Qt.darker(Color.popups.text, 1.3)
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -489,9 +508,13 @@ Panel {
           onModified: function(value) { root.setMinThreshold(value) }
         }
 
+        PanelSeparator { Layout.fillWidth: true; foreground: Color.popups.text }
+
+        PanelSectionHeader { text: "SPEED COLORS"; foreground: Color.popups.text }
+
         Text {
           Layout.fillWidth: true
-          text: "Shared for download and upload — colors the arrow, number, and unit by how fast it is."
+          text: "Pick a color for each speed band. A reading (arrow, number and unit) takes the color of the band it is currently in; download and upload share these. ∅ keeps the normal bar color."
           color: Qt.darker(Color.popups.text, 1.3)
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -499,7 +522,7 @@ Panel {
         }
 
         Text {
-          text: Model.unitLabel(root.unitSystem, "base") + "/s"
+          text: "Under 1 " + Model.unitLabel(root.unitSystem, "kilo") + "/s"
           color: Qt.darker(Color.popups.text, 1.3)
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -539,7 +562,7 @@ Panel {
         }
 
         Text {
-          text: Model.unitLabel(root.unitSystem, "kilo") + "/s"
+          text: "1 " + Model.unitLabel(root.unitSystem, "kilo") + "/s to 1 " + Model.unitLabel(root.unitSystem, "mega") + "/s"
           color: Qt.darker(Color.popups.text, 1.3)
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -579,7 +602,7 @@ Panel {
         }
 
         Text {
-          text: Model.unitLabel(root.unitSystem, "mega") + "/s"
+          text: "1 " + Model.unitLabel(root.unitSystem, "mega") + "/s to 1 " + Model.unitLabel(root.unitSystem, "giga") + "/s"
           color: Qt.darker(Color.popups.text, 1.3)
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -619,7 +642,7 @@ Panel {
         }
 
         Text {
-          text: Model.unitLabel(root.unitSystem, "giga") + "/s"
+          text: "1 " + Model.unitLabel(root.unitSystem, "giga") + "/s and above"
           color: Qt.darker(Color.popups.text, 1.3)
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -653,6 +676,129 @@ Panel {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.setGigaColor(swatch)
+              }
+            }
+          }
+        }
+
+        PanelSeparator { Layout.fillWidth: true; foreground: Color.popups.text }
+
+        PanelSectionHeader { text: "ALERT"; foreground: Color.popups.text }
+
+        Text {
+          Layout.fillWidth: true
+          text: "Flag heavy traffic: when download or upload reaches its limit, that reading turns the alert color (overriding the speed band color). Set a limit to 0 to turn it off."
+          color: Qt.darker(Color.popups.text, 1.3)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.bodySmall
+          wrapMode: Text.WordWrap
+        }
+
+        Text {
+          text: "Download at or above"
+          color: Qt.darker(Color.popups.text, 1.3)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.bodySmall
+        }
+
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: Style.spacing.sm
+
+          NumberField {
+            label: ""
+            value: root.downloadAlertValue
+            from: 0
+            to: 10000
+            stepSize: 5
+            foreground: Color.popups.text
+            accent: Color.accent
+            field.editable: false
+            onModified: function(value) { root.setDownloadAlertValue(value) }
+          }
+
+          Dropdown {
+            implicitWidth: Style.space(110)
+            showLabel: false
+            value: root.downloadAlertScale
+            options: root.alertScaleOptions
+            foreground: Color.popups.text
+            background: Color.popups.background
+            popupBorder: Color.popups.border
+            onChanged: function(value) { root.setDownloadAlertScale(value) }
+          }
+        }
+
+        Text {
+          text: "Upload at or above"
+          color: Qt.darker(Color.popups.text, 1.3)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.bodySmall
+        }
+
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: Style.spacing.sm
+
+          NumberField {
+            label: ""
+            value: root.uploadAlertValue
+            from: 0
+            to: 10000
+            stepSize: 5
+            foreground: Color.popups.text
+            accent: Color.accent
+            field.editable: false
+            onModified: function(value) { root.setUploadAlertValue(value) }
+          }
+
+          Dropdown {
+            implicitWidth: Style.space(110)
+            showLabel: false
+            value: root.uploadAlertScale
+            options: root.alertScaleOptions
+            foreground: Color.popups.text
+            background: Color.popups.background
+            popupBorder: Color.popups.border
+            onChanged: function(value) { root.setUploadAlertScale(value) }
+          }
+        }
+
+        Text {
+          text: "Alert color"
+          color: Qt.darker(Color.popups.text, 1.3)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.bodySmall
+        }
+
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: Style.spacing.sm
+
+          Repeater {
+            model: root.colorChoices.length
+            delegate: Rectangle {
+              required property int index
+              readonly property string swatch: root.colorChoices[index]
+              width: Style.space(22)
+              height: Style.space(22)
+              radius: width / 2
+              color: swatch === "" ? "transparent" : swatch
+              border.width: root.alertColor === swatch ? 2 : 1
+              border.color: root.alertColor === swatch ? Color.accent : Qt.darker(Color.popups.text, 1.6)
+
+              Text {
+                visible: swatch === ""
+                anchors.centerIn: parent
+                text: "∅"
+                color: Color.popups.text
+                font.pixelSize: Style.font.caption
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.setAlertColor(swatch)
               }
             }
           }

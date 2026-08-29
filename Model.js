@@ -253,3 +253,13 @@ function widestReading(system, scale) {
   if (sc === "mega") return "99999.9 " + spec.labels[2] + "/s"
   return "999.99 " + spec.labels[3] + "/s"
 }
+
+// Alert limit ("10 MB/s" in the active system) -> bytes/sec. 0 disables.
+function alertThresholdBytes(value, scale, system) {
+  var v = Number(value)
+  if (!isFinite(v) || v <= 0) return 0
+  var spec = systemSpec(system)
+  var idx = SCALES.indexOf(normalizeScale(scale))
+  if (idx < 0) idx = 0
+  return v * Math.pow(spec.base, idx) / spec.mult
+}
