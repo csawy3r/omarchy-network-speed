@@ -176,32 +176,80 @@ function parseNetworkProcesses(raw, previous, now) {
   return { list: list, previous: nextPrev }
 }
 
-function formatBytes(bytes) {
+// Unit systems. `mult` converts bytes to the system's base unit, `base` is
+// the step between magnitudes, `labels` are the magnitude names.
+var UNIT_SYSTEMS = {
+  bytes:  { base: 1000, mult: 1, labels: ["B", "kB", "MB", "GB"] },
+  bits:   { base: 1000, mult: 8, labels: ["b", "kb", "Mb", "Gb"] },
+  binary: { base: 1024, mult: 1, labels: ["B", "KiB", "MiB", "GiB"] }
+}
+var SCALES = ["base", "kilo", "mega", "giga"]
+var SCALE_DECIMALS = [0, 1, 1, 2]
+// Older builds stored the display unit as "B" | "KB" | "MB" | "GB".
+var LEGACY_SCALES = { B: "base", KB: "kilo", MB: "mega", GB: "giga" }
+
+function isUnitSystem(name) {
+  return Object.prototype.hasOwnProperty.call(UNIT_SYSTEMS, String(name || ""))
+}
+
+function normalizeSystem(name) {
+  return isUnitSystem(name) ? String(name) : "bytes"
+}
+
+function normalizeScale(scale) {
+  var s = String(scale || "auto")
+  if (LEGACY_SCALES[s]) return LEGACY_SCALES[s]
+  return SCALES.indexOf(s) !== -1 ? s : "auto"
+}
+
+function isFixedScale(scale) {
+  return SCALES.indexOf(normalizeScale(scale)) !== -1
+}
+
+function systemSpec(system) {
+  return UNIT_SYSTEMS[normalizeSystem(system)]
+}
+
+// Bytes/sec -> value in the system's base unit (bits or bytes).
+function toSystemUnits(bytes, system) {
   var n = Number(bytes)
   if (!isFinite(n) || n < 0) n = 0
-  if (n < 1024) return Math.round(n) + " B"
-  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB"
-  if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB"
-  return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB"
+  return n * systemSpec(system).mult
 }
 
-// Fixed-unit formatting. `unit` is one of "auto" | "B" | "KB" | "MB" | "GB";
-// anything unrecognised behaves like "auto". Decimal precision matches the
-// auto-scaled output for that unit so readings look the same either way.
-var UNIT_DIVISORS = { B: 1, KB: 1024, MB: 1024 * 1024, GB: 1024 * 1024 * 1024 }
-var UNIT_DECIMALS = { B: 0, KB: 1, MB: 1, GB: 2 }
-
-function isFixedUnit(unit) {
-  return Object.prototype.hasOwnProperty.call(UNIT_DIVISORS, String(unit || ""))
+// Magnitude index (0 = base, 1 = kilo, 2 = mega, 3 = giga) that auto-scaling
+// would pick for a reading. Tier colours use the same boundaries.
+function magnitudeIndex(bytes, system) {
+  var spec = systemSpec(system)
+  var v = toSystemUnits(bytes, system)
+  var i = 0
+  while (i < SCALES.length - 1 && v >= Math.pow(spec.base, i + 1)) i++
+  return i
 }
 
-function formatBytesIn(bytes, unit) {
-  if (!isFixedUnit(unit)) return formatBytes(bytes)
-  var n = Number(bytes)
-  if (!isFinite(n) || n < 0) n = 0
-  return (n / UNIT_DIVISORS[unit]).toFixed(UNIT_DECIMALS[unit]) + " " + unit
+function unitLabel(system, scale) {
+  var idx = SCALES.indexOf(normalizeScale(scale))
+  return systemSpec(system).labels[idx < 0 ? 0 : idx]
 }
 
-function formatRate(bytesPerSec, unit) {
-  return formatBytesIn(bytesPerSec, unit) + "/s"
+function formatIn(bytes, system, scale) {
+  var spec = systemSpec(system)
+  var idx = isFixedScale(scale) ? SCALES.indexOf(normalizeScale(scale)) : magnitudeIndex(bytes, system)
+  var v = toSystemUnits(bytes, system) / Math.pow(spec.base, idx)
+  return v.toFixed(SCALE_DECIMALS[idx]) + " " + spec.labels[idx]
+}
+
+function formatRate(bytesPerSec, system, scale) {
+  return formatIn(bytesPerSec, system, scale) + "/s"
+}
+
+// Widest plausible reading for the bar's fixed column width. A fixed base
+// unit can reach 8+ digits; auto never exceeds three integer digits.
+function widestReading(system, scale) {
+  var spec = systemSpec(system)
+  var sc = normalizeScale(scale)
+  if (sc === "base") return "99999999 " + spec.labels[0] + "/s"
+  if (sc === "kilo") return "999999.9 " + spec.labels[1] + "/s"
+  if (sc === "mega") return "99999.9 " + spec.labels[2] + "/s"
+  return "999.99 " + spec.labels[3] + "/s"
 }

@@ -34,18 +34,29 @@ Panel {
   readonly property string byteColor: String(setting("byteColor", ""))
   readonly property string kiloColor: String(setting("kiloColor", ""))
   readonly property string megaColor: String(setting("megaColor", ""))
+  readonly property string gigaColor: String(setting("gigaColor", ""))
   readonly property int minThreshold: Math.max(0, Math.round(Number(setting("minThreshold", 0))))
   readonly property int speedWidth: Math.max(0, Math.round(Number(setting("speedWidth", 0))))
   readonly property int pollIntervalMs: Math.max(500, Number(setting("pollIntervalMs", 2000)))
-  readonly property string unitScale: Model.isFixedUnit(setting("unitScale", "auto")) ? String(setting("unitScale")) : "auto"
+  readonly property string unitSystem: Model.normalizeSystem(setting("unitSystem", "bytes"))
+  readonly property string unitScale: Model.normalizeScale(setting("unitScale", "auto"))
+
+  readonly property var unitSystemOptions: [
+    { value: "bytes", label: "Bytes (kB, MB, GB)" },
+    { value: "bits", label: "Bits (kb, Mb, Gb)" },
+    { value: "binary", label: "Binary bytes (KiB, MiB, GiB)" }
+  ]
 
   readonly property var unitOptions: [
     { value: "auto", label: "Auto" },
-    { value: "B", label: "B/s" },
-    { value: "KB", label: "KB/s" },
-    { value: "MB", label: "MB/s" },
-    { value: "GB", label: "GB/s" }
+    { value: "base", label: Model.unitLabel(unitSystem, "base") + "/s" },
+    { value: "kilo", label: Model.unitLabel(unitSystem, "kilo") + "/s" },
+    { value: "mega", label: Model.unitLabel(unitSystem, "mega") + "/s" },
+    { value: "giga", label: Model.unitLabel(unitSystem, "giga") + "/s" }
   ]
+
+  // Unit label for the base magnitude of the active system ("B" or "b").
+  readonly property string baseUnit: Model.unitLabel(unitSystem, "base")
 
   readonly property var refreshOptions: [
     { value: "500", label: "0.5 s" },
@@ -63,15 +74,20 @@ Panel {
   property var networkProcesses: []
   property var networkProcessPrev: ({})
 
-  readonly property string idleText: "- " + (unitScale === "auto" ? "B" : unitScale) + "/s"
-  readonly property string downloadText: downloadRate < minThreshold ? idleText : Model.formatRate(downloadRate, unitScale)
-  readonly property string uploadText: uploadRate < minThreshold ? idleText : Model.formatRate(uploadRate, unitScale)
+  // minThreshold is stored in the active system's base unit (B/s or b/s).
+  readonly property bool downloadIdle: Model.toSystemUnits(downloadRate, unitSystem) < minThreshold
+  readonly property bool uploadIdle: Model.toSystemUnits(uploadRate, unitSystem) < minThreshold
+  readonly property string idleText: "- " + Model.unitLabel(unitSystem, unitScale) + "/s"
+  readonly property string downloadText: downloadIdle ? idleText : Model.formatRate(downloadRate, unitSystem, unitScale)
+  readonly property string uploadText: uploadIdle ? idleText : Model.formatRate(uploadRate, unitSystem, unitScale)
 
+  // Tier boundaries are 1 kilo and 1 mega in the active unit system.
   function tierColorForRate(rate) {
-    var n = Number(rate) || 0
-    if (n < 1024) return byteColor
-    if (n < 1024 * 1024) return kiloColor
-    return megaColor
+    var tier = Model.magnitudeIndex(rate, unitSystem)
+    if (tier === 0) return byteColor
+    if (tier === 1) return kiloColor
+    if (tier === 2) return megaColor
+    return gigaColor
   }
 
   readonly property string downloadTierColor: tierColorForRate(downloadRate)
@@ -104,10 +120,12 @@ Panel {
   function setByteColor(hex) { persistSettings({ byteColor: hex }) }
   function setKiloColor(hex) { persistSettings({ kiloColor: hex }) }
   function setMegaColor(hex) { persistSettings({ megaColor: hex }) }
+  function setGigaColor(hex) { persistSettings({ gigaColor: hex }) }
 
   function setMinThreshold(value) { persistSettings({ minThreshold: Math.max(0, Math.round(Number(value) || 0)) }) }
   function setSpeedWidth(value) { persistSettings({ speedWidth: Math.max(0, Math.round(Number(value) || 0)) }) }
-  function setUnitScale(value) { persistSettings({ unitScale: Model.isFixedUnit(value) ? String(value) : "auto" }) }
+  function setUnitSystem(value) { persistSettings({ unitSystem: Model.normalizeSystem(value) }) }
+  function setUnitScale(value) { persistSettings({ unitScale: Model.normalizeScale(value) }) }
   function setPollIntervalMs(value) { persistSettings({ pollIntervalMs: Math.max(500, Math.round(Number(value) || 2000)) }) }
 
   function refreshNow() { pollProc.running = true }
@@ -244,7 +262,27 @@ Panel {
 
         Text {
           Layout.fillWidth: true
-          text: "Unit (Auto scales per reading; a fixed unit never changes)"
+          text: "Unit system — applies to readings, speed colors, and the threshold"
+          color: Qt.darker(Color.popups.text, 1.3)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.bodySmall
+          wrapMode: Text.WordWrap
+        }
+
+        Dropdown {
+          Layout.alignment: Qt.AlignLeft
+          showLabel: false
+          value: root.unitSystem
+          options: root.unitSystemOptions
+          foreground: Color.popups.text
+          background: Color.popups.background
+          popupBorder: Color.popups.border
+          onChanged: function(value) { root.setUnitSystem(value) }
+        }
+
+        Text {
+          Layout.fillWidth: true
+          text: "Scale (Auto picks per reading; a fixed scale never changes)"
           color: Qt.darker(Color.popups.text, 1.3)
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -312,7 +350,7 @@ Panel {
             }
 
             Text {
-              text: "↓ " + Model.formatRate(modelData.rxRate) + "  ↑ " + Model.formatRate(modelData.txRate)
+              text: "↓ " + Model.formatRate(modelData.rxRate, root.unitSystem, root.unitScale) + "  ↑ " + Model.formatRate(modelData.txRate, root.unitSystem, root.unitScale)
               color: Qt.darker(Color.popups.text, 1.2)
               font.family: Style.font.family
               font.pixelSize: Style.font.bodySmall
@@ -423,7 +461,7 @@ Panel {
 
         Text {
           Layout.fillWidth: true
-          text: "Below this speed (in B/s), show \"- B/s\" instead of the number."
+          text: "Below this speed (in " + root.baseUnit + "/s), show \"" + root.idleText + "\" instead of the number."
           color: Qt.darker(Color.popups.text, 1.3)
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -432,7 +470,7 @@ Panel {
 
         Text {
           Layout.fillWidth: true
-          text: "Minimum threshold (B/s)"
+          text: "Minimum threshold (" + root.baseUnit + "/s)"
           color: Qt.darker(Color.popups.text, 1.3)
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -443,7 +481,7 @@ Panel {
           label: ""
           value: root.minThreshold
           from: 0
-          to: 1048576
+          to: 8388608
           stepSize: 64
           foreground: Color.popups.text
           accent: Color.accent
@@ -461,7 +499,7 @@ Panel {
         }
 
         Text {
-          text: "B/s"
+          text: Model.unitLabel(root.unitSystem, "base") + "/s"
           color: Qt.darker(Color.popups.text, 1.3)
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -501,7 +539,7 @@ Panel {
         }
 
         Text {
-          text: "KB/s"
+          text: Model.unitLabel(root.unitSystem, "kilo") + "/s"
           color: Qt.darker(Color.popups.text, 1.3)
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -541,7 +579,7 @@ Panel {
         }
 
         Text {
-          text: "MB/s"
+          text: Model.unitLabel(root.unitSystem, "mega") + "/s"
           color: Qt.darker(Color.popups.text, 1.3)
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -575,6 +613,46 @@ Panel {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.setMegaColor(swatch)
+              }
+            }
+          }
+        }
+
+        Text {
+          text: Model.unitLabel(root.unitSystem, "giga") + "/s"
+          color: Qt.darker(Color.popups.text, 1.3)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.bodySmall
+        }
+
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: Style.spacing.sm
+
+          Repeater {
+            model: root.colorChoices.length
+            delegate: Rectangle {
+              required property int index
+              readonly property string swatch: root.colorChoices[index]
+              width: Style.space(22)
+              height: Style.space(22)
+              radius: width / 2
+              color: swatch === "" ? "transparent" : swatch
+              border.width: root.gigaColor === swatch ? 2 : 1
+              border.color: root.gigaColor === swatch ? Color.accent : Qt.darker(Color.popups.text, 1.6)
+
+              Text {
+                visible: swatch === ""
+                anchors.centerIn: parent
+                text: "∅"
+                color: Color.popups.text
+                font.pixelSize: Style.font.caption
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.setGigaColor(swatch)
               }
             }
           }
